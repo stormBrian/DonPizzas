@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d5c3f">
+  <meta name="description" content="Arma tu pizza por tajadas y pide a Don Pizzas por WhatsApp.">
+  <title>Don Pizzas</title>
+  <meta name="claude:search" content="Web de pedidos de la pizzería Don Pizzas. El cliente elige tamaño, arma su pizza tajada por tajada en un dibujo interactivo, agrega bebidas y extras, y envía el pedido por WhatsApp. Diseño verde y amarillo, precios en soles.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%95%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="solo-lector" id="anuncio" role="status" aria-live="polite"></div>
+
+<header class="cabecera">
+  <div class="cabecera-in">
+    <a class="logo" href="index.html" id="logo">Don Pizzas</a>
+    <div class="local" id="local" role="status">
+      <span class="punto" aria-hidden="true"></span>
+      <span class="local-texto">
+        <strong id="local-estado">Revisando horario</strong>
+        <span id="local-detalle"></span>
+      </span>
+    </div>
+  </div>
+</header>
+
+<!-- ============ Armado de la pizza ============ -->
+<section class="armado" id="armado" aria-label="Arma tu pizza">
+  <div class="armado-grid">
+
+    <div class="intro">
+      <h1 id="titulo-principal" tabindex="-1">Arma tu pizza</h1>
+      <fieldset class="tamanos">
+        <legend>Elige el tamaño</legend>
+        <div class="opciones" id="opciones"></div>
+      </fieldset>
+      <p class="nota-tamano" id="nota-tamano" aria-live="polite"></p>
+    </div>
+
+    <div class="derecha">
+      <div class="pizza">
+        <svg id="pizza" viewBox="0 0 600 600" role="group"></svg>
+      </div>
+      <div class="estado">
+        <div aria-live="polite">
+          <p class="principal" id="estado-principal"></p>
+          <p class="secundario" id="estado-secundario"></p>
+        </div>
+        <button class="enlace" id="quitar" type="button" hidden>Quitar selección</button>
+      </div>
+    </div>
+
+    <div class="controles">
+      <section class="sabores" aria-labelledby="sab-titulo">
+        <h2 class="titulo-bloque" id="sab-titulo">Sabores clásicos</h2>
+        <div class="sabores-grid" id="sabores"></div>
+        <div class="mitad" id="mitad" hidden>
+          <div class="campo-mitad">
+            <label for="mitad-a" id="mitad-a-etiqueta"></label>
+            <select id="mitad-a"></select>
+          </div>
+          <div class="campo-mitad">
+            <label for="mitad-b" id="mitad-b-etiqueta"></label>
+            <select id="mitad-b"></select>
+          </div>
+        </div>
+      </section>
+
+      <section class="ingredientes" aria-labelledby="ing-titulo">
+        <h2 class="titulo-bloque" id="ing-titulo">Ingredientes extra</h2>
+        <fieldset class="destino">
+          <legend class="solo-lector">Poner los ingredientes en</legend>
+          <div class="segmentado">
+            <label><input type="radio" name="destino" value="tajada" checked><span id="destino-tajada-texto">Tajada elegida</span></label>
+            <label><input type="radio" name="destino" value="todas"><span>Toda la pizza</span></label>
+          </div>
+        </fieldset>
+        <div class="ings" id="ings"></div>
+        <p class="pista" id="pista"></p>
+        <button class="enlace" id="limpiar" type="button" hidden></button>
+      </section>
+    </div>
+
+  </div>
+
+  <div class="barra">
+    <div class="barra-in">
+      <div class="barra-pizza">
+        <span class="barra-titulo" id="barra-titulo"></span>
+        <span class="barra-detalle" id="barra-detalle"></span>
+      </div>
+      <a class="ver-pedido" id="ver-pedido" href="#pedido" hidden></a>
+      <div class="barra-total" aria-live="polite" aria-atomic="true">
+        <span>Esta pizza</span>
+        <strong id="barra-total"></strong>
+      </div>
+      <button class="boton" id="agregar" type="button">Agregar al pedido</button>
+    </div>
+  </div>
+</section>
+
+<div class="claro">
+
+  <!-- ============ Extras y bebidas ============ -->
+  <section class="bloque bloque-extras" id="extras" aria-labelledby="extras-titulo">
+    <div class="contenedor">
+      <h2 id="extras-titulo">Extras y bebidas</h2>
+      <div id="extras-lista"></div>
+    </div>
+  </section>
+
+  <!-- ============ Pedido y formulario ============ -->
+  <section class="bloque" id="pedido" aria-labelledby="pedido-titulo">
+    <div class="contenedor">
+      <h2 id="pedido-titulo" tabindex="-1">Tu pedido</h2>
+
+      <div class="pedido-cuerpo" id="pedido-cuerpo">
+        <section class="panel" aria-labelledby="resumen-titulo">
+          <h3 id="resumen-titulo">Resumen</h3>
+          <div id="resumen-vacio">
+            <p>Todavía no agregaste nada.</p>
+            <a class="boton boton-verde" id="ir-armar" href="#armado">Armar una pizza</a>
+          </div>
+          <div id="resumen-lleno" hidden>
+            <ul class="items" id="items"></ul>
+            <ul class="lineas-extras" id="lineas-extras"></ul>
+            <dl class="totales" id="totales"></dl>
+          </div>
+        </section>
+
+        <form class="panel" id="formulario" novalidate aria-labelledby="form-titulo">
+          <h3 id="form-titulo">Tus datos</h3>
+          <p class="error" id="error-pedido" role="alert" tabindex="-1" hidden></p>
+          <p class="aviso-cerrado" id="aviso-cerrado" hidden></p>
+
+          <div class="campo">
+            <label for="nombre">Nombre</label>
+            <input id="nombre" type="text" autocomplete="name" aria-describedby="error-nombre">
+            <p class="error" id="error-nombre" hidden></p>
+          </div>
+          <div class="campo">
+            <label for="telefono">Teléfono</label>
+            <input id="telefono" type="tel" inputmode="tel" autocomplete="tel" aria-describedby="error-telefono">
+            <p class="error" id="error-telefono" hidden></p>
+          </div>
+
+          <fieldset class="campo">
+            <legend>Tipo de entrega</legend>
+            <div class="opciones-form">
+              <label><input type="radio" name="entrega" value="recojo" checked><span id="entrega-recojo-texto"></span></label>
+              <label><input type="radio" name="entrega" value="delivery"><span id="entrega-delivery-texto"></span></label>
+            </div>
+          </fieldset>
+
+          <div id="bloque-delivery" hidden>
+            <div class="campo">
+              <label for="direccion">Dirección</label>
+              <input id="direccion" type="text" autocomplete="street-address" aria-describedby="error-direccion">
+              <p class="error" id="error-direccion" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="referencia">Referencia <span class="opcional">(opcional)</span></label>
+              <input id="referencia" type="text" placeholder="Por ejemplo: frente al parque, portón negro">
+            </div>
+          </div>
+
+          <fieldset class="campo">
+            <legend>Método de pago</legend>
+            <div class="opciones-form opciones-pago" id="opciones-pago"></div>
+            <p class="error" id="error-pago" hidden></p>
+          </fieldset>
+
+          <div class="pago-detalle" id="pago-detalle" hidden>
+            <p id="pago-texto"></p>
+            <div class="campo" id="bloque-efectivo" hidden>
+              <label for="monto">¿Con cuánto pagas? <span class="opcional">(opcional)</span></label>
+              <input id="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="Por ejemplo: 100" aria-describedby="error-monto vuelto">
+              <p class="error" id="error-monto" hidden></p>
+              <p class="vuelto" id="vuelto" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div class="campo">
+            <label for="notas">Notas <span class="opcional">(opcional)</span></label>
+            <textarea id="notas"></textarea>
+          </div>
+
+          <button class="boton boton-verde" type="submit">Enviar pedido por WhatsApp</button>
+        </form>
+      </div>
+
+      <div id="enviado" hidden></div>
+    </div>
+  </section>
+</div>
+
+<footer class="pie">
+  <div class="pie-in">
+    <section aria-labelledby="horario-titulo">
+      <h2 id="horario-titulo">Horario de atención</h2>
+      <dl class="horario" id="horario"></dl>
+    </section>
+    <section aria-labelledby="entrega-titulo">
+      <h2 id="entrega-titulo">Recojo y delivery</h2>
+      <p id="entrega-info"></p>
+    </section>
+  </div>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

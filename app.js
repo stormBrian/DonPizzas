@@ -18,6 +18,7 @@
   "use strict";
 
   const D = DON_PIZZAS;
+  const TAMANOS = D.tamanos.filter((t) => t.activo !== false);
   const INGREDIENTES = D.ingredientes.filter((g) => g.activo);
   const SABORES = D.saboresClasicos.filter((s) => s.activo);
   const EXTRAS = D.extras.filter((e) => e.activo);
@@ -143,14 +144,14 @@
      ============================================================ */
 
   const estado = {
-    tamanoId: D.tamanoInicial,
+    tamanoId: (TAMANOS.find((t) => t.id === D.tamanoInicial) || TAMANOS[0]).id,
     tajadaActiva: null,   // 1 a N, o null si no hay
     destino: "tajada",    // "tajada" = solo la elegida, "todas" = toda la pizza
     porTajada: [],        // un Set de ids de ingredientes por tajada (posición 0 = tajada 1)
     mitadAbierta: false,
     aviso: "",
   };
-  const tamanoActual = () => D.tamanos.find((t) => t.id === estado.tamanoId);
+  const tamanoActual = () => TAMANOS.find((t) => t.id === estado.tamanoId);
   const totalTajadas = () => estado.porTajada.length;
 
   const CENTRO = 300;     // centro del dibujo (el SVG mide 600 x 600)
@@ -183,7 +184,7 @@
 
   // El radio crece con el diámetro en cm que pusiste en data.js.
   function radioPizza(tamano) {
-    const medidas = D.tamanos.map((t) => t.diametroCm);
+    const medidas = TAMANOS.map((t) => t.diametroCm);
     const min = Math.min(...medidas);
     const max = Math.max(...medidas);
     if (min === max) return RADIO_MAX;
@@ -300,7 +301,7 @@
   }
 
   function dibujarSelector() {
-    $("opciones").innerHTML = D.tamanos.map((t) => {
+    $("opciones").innerHTML = TAMANOS.map((t) => {
       const r = 26 * (radioPizza(t) / RADIO_MAX);
       let cortes = "";
       for (let i = 0; i < t.tajadas; i++) {
@@ -423,7 +424,7 @@
     estado.aviso = habiaExtras && !uniforme ? "Cambiaste de tamaño: ajustamos los ingredientes al nuevo número de tajadas. Revisa cada una." : "";
     estado.tajadaActiva = null;
     const t = tamanoActual();
-    $("nota-tamano").textContent = `${t.nombre}: ideal para ${t.ideal}. El precio base incluye ${D.negocio.baseIncluye}.`;
+    $("nota-tamano").textContent = `${t.nombre}${t.ideal ? `: ideal para ${t.ideal}` : ""}. El precio base incluye ${D.negocio.baseIncluye}.`;
     dibujarPizza();
     actualizarInterfaz();
   }
@@ -443,7 +444,7 @@
     $("sabores").innerHTML = SABORES.map((s) => `
       <button type="button" class="sabor" data-sabor="${s.id}" aria-pressed="false">
         <span class="sabor-cab"><span class="sabor-nombre">${esc(s.nombre)}</span><span class="sabor-precio"></span></span>
-        <span class="sabor-desc">${esc(s.descripcion)}</span>
+        <span class="sabor-desc">${esc(s.descripcion || "")}</span>
       </button>`).join("") + `
       <button type="button" class="sabor" id="boton-mitad" aria-expanded="false" aria-controls="mitad">
         <span class="sabor-cab"><span class="sabor-nombre">Mitad y mitad</span></span>
@@ -913,9 +914,22 @@
     orden.mensaje = construirMensaje(orden);
     orden.enlace = enlaceWhatsApp(orden.mensaje);
     pedido.enviado = orden;
+    guardarEnHistorial(orden);
 
     window.open(orden.enlace, "_blank", "noopener");
     mostrarEnviado(orden);
+  }
+
+  // Deja el pedido en el historial del panel (solo en este navegador).
+  function guardarEnHistorial(orden) {
+    try {
+      DP_ALMACEN.guardarPedido({
+        numero: orden.numero, fecha: new Date().toISOString(),
+        nombre: orden.datos.nombre, telefono: orden.datos.telefono,
+        entrega: orden.datos.entrega, pago: orden.datos.pago.nombre,
+        total: orden.totales.total, mensaje: orden.mensaje,
+      });
+    } catch { /* el historial es opcional: el pedido sigue su camino por WhatsApp */ }
   }
 
   function mostrarEnviado(orden) {

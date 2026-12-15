@@ -8,9 +8,22 @@
    Todo lo que ves aquí se refleja en la página: al cambiar un
    precio, un ingrediente o un horario, la página lo toma sola.
    Para ocultar algo sin borrarlo, pon  activo: false.
+
+   Desde el panel de administración (admin.html) también puedes
+   cambiar todo esto sin editar el código, pero esos cambios se
+   guardan solo en el navegador donde los hagas. Lo que escribas
+   aquí es lo que ven todos los clientes.
    ============================================================ */
 
 const DON_PIZZAS = {
+
+  /* ---------- Panel de administración ----------
+     Contraseña inicial de admin.html. Cámbiala desde el panel
+     (sección Seguridad) o aquí. Es una barrera simple: no
+     reemplaza una seguridad real. */
+  admin: {
+    claveInicial: "donpizzas2026",
+  },
 
   /* ---------- Datos generales ---------- */
   negocio: {

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#063a27">
+  <title>Panel de administración · Don Pizzas</title>
+  <meta name="claude:search" content="Panel de administración de la pizzería Don Pizzas. Con contraseña, el dueño edita tamaños, ingredientes, sabores, extras, precios, horarios, costo de delivery y número de WhatsApp, y revisa el historial de pedidos guardado en su navegador.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%95%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin">
+<div class="solo-lector" id="anuncio" role="status" aria-live="polite"></div>
+
+<header class="adm-cab">
+  <div class="adm-cab-in">
+    <div>
+      <span class="adm-logo">Don Pizzas</span>
+      <span class="adm-sub">Panel de administración</span>
+    </div>
+    <nav class="adm-nav" aria-label="Accesos">
+      <a href="index.html" target="_blank" rel="noopener">Ver la web de pedidos</a>
+      <button type="button" class="adm-salir" id="salir" hidden>Cerrar sesión</button>
+    </nav>
+  </div>
+</header>
+
+<main class="adm-main">
+
+  <!-- ============ Acceso ============ -->
+  <section class="adm-acceso" id="acceso" aria-labelledby="acceso-titulo">
+    <h1 id="acceso-titulo">Entrar al panel</h1>
+    <p>Escribe la contraseña del negocio.</p>
+    <form id="form-acceso" novalidate>
+      <div class="adm-campo">
+        <label for="clave">Contraseña</label>
+        <input id="clave" type="password" autocomplete="current-password" aria-describedby="acceso-error">
+      </div>
+      <p class="adm-error" id="acceso-error" role="alert" hidden></p>
+      <button class="boton boton-verde" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- ============ Panel ============ -->
+  <section id="panel" hidden>
+    <div class="adm-aviso" id="aviso-clave" hidden>
+      Estás usando la contraseña inicial. Cámbiala en la sección <button type="button" class="adm-enlace" data-ir="seguridad">Seguridad</button>.
+    </div>
+    <div class="adm-aviso adm-aviso-error" id="aviso-config" hidden></div>
+
+    <div class="adm-tabs" role="tablist" aria-label="Secciones del panel" id="tabs"></div>
+    <div class="adm-contenido" id="contenido" role="tabpanel" tabindex="-1"></div>
+
+    <div class="adm-guardar" id="barra-guardar" hidden>
+      <div class="adm-guardar-in">
+        <p id="guardar-estado" role="status">No hay cambios por guardar.</p>
+        <button type="button" class="boton boton-borde" id="descartar" disabled>Descartar</button>
+        <button type="button" class="boton boton-verde" id="guardar" disabled>Guardar cambios</button>
+      </div>
+      <ul class="adm-errores" id="guardar-errores" role="alert" hidden></ul>
+    </div>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="almacen.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

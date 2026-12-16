@@ -1,6 +1,13 @@
 /* ============================================================
-   DON PIZZAS · Panel de administración (Etapa 3)
+   DON PIZZAS · Panel de administración (Etapas 3 y 4)
    ------------------------------------------------------------
+   Dos modos:
+     - Con base de datos (Etapa 4): la contraseña es ADMIN_PASSWORD
+       del servidor, los cambios se guardan en PostgreSQL y los
+       pedidos vienen de la tabla pedidos. Todos los ven.
+     - Sin base de datos (Etapa 3): todo se guarda en este
+       navegador (localStorage), como antes.
+
    Secciones de este archivo:
      1. Utilidades
      2. Acceso (contraseña)
@@ -11,7 +18,7 @@
      6. Seguridad y copia de seguridad
      7. Eventos e inicio
    ============================================================ */
-(() => {
+DP_API.listo.then(() => {
   "use strict";
 
   const A = DP_ALMACEN;
@@ -50,6 +57,12 @@
      2. ACCESO
      ============================================================ */
   let fallos = 0, bloqueadoHasta = 0;
+  const K_CLAVE_BD = "donpizzas.claveapi.v1";
+  const conBD = DP_API.modo() === "bd";      // el menú vino de PostgreSQL
+  let modoBD = false;                         // sesión abierta contra la base de datos
+  let claveBD = "";
+  const leerSesion = (k) => { try { return sessionStorage.getItem(k) || ""; } catch { return ""; } };
+  const guardarSesion = (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch { /* sin acceso */ } };
 
   function mostrarAcceso(error = "") {
     $("acceso").hidden = false;
@@ -60,7 +73,7 @@
     e.textContent = error;
   }
 
-  function intentarEntrar(e) {
+  async function intentarEntrar(e) {
     e.preventDefault();
     const ahora = Date.now();
     if (ahora < bloqueadoHasta) {
@@ -68,23 +81,66 @@
       return;
     }
     const intento = $("clave").value;
+    if (!intento) { mostrarAcceso("Escribe la contraseña."); return; }
+
+    // 1) Con base de datos: el servidor revisa la contraseña (ADMIN_PASSWORD).
+    if (conBD) {
+      const boton = $("form-acceso").querySelector("button");
+      boton.disabled = true;
+      try {
+        await DP_API.adminPedidos(intento, { limite: 1 });
+        fallos = 0;
+        modoBD = true;
+        claveBD = intento;
+        guardarSesion(K_CLAVE_BD, intento);
+        $("clave").value = "";
+        abrirPanel();
+      } catch (err) {
+        if (err.estado === 401) contarFallo(ahora);
+        else mostrarAcceso(err.codigo === "sin_clave"
+          ? "Falta configurar ADMIN_PASSWORD en el servidor (archivo .env o variables de Vercel)."
+          : `No se pudo conectar con el servidor: ${err.message}`);
+      } finally {
+        boton.disabled = false;
+      }
+      return;
+    }
+
+    // 2) Sin base de datos: contraseña guardada en este navegador (Etapa 3).
     if (A.claveCorrecta(intento)) {
       fallos = 0;
       A.iniciarSesion();
       $("clave").value = "";
       abrirPanel();
     } else {
-      fallos++;
-      if (fallos >= 5) { bloqueadoHasta = ahora + 30000; fallos = 0; mostrarAcceso("Contraseña incorrecta. Espera 30 segundos para volver a intentar."); }
-      else mostrarAcceso("Contraseña incorrecta. Revisa mayúsculas y números.");
-      $("clave").focus();
+      contarFallo(ahora);
     }
+  }
+
+  function contarFallo(ahora) {
+    fallos++;
+    if (fallos >= 5) { bloqueadoHasta = ahora + 30000; fallos = 0; mostrarAcceso("Contraseña incorrecta. Espera 30 segundos para volver a intentar."); }
+    else mostrarAcceso("Contraseña incorrecta. Revisa mayúsculas y números.");
+    $("clave").focus();
+  }
+
+  // Si el servidor dice que la contraseña ya no vale (la cambiaron), se vuelve a pedir.
+  function sesionVencida() {
+    modoBD = false;
+    claveBD = "";
+    guardarSesion(K_CLAVE_BD, "");
+    hayCambios = false;
+    mostrarAcceso("Tu sesión venció o la contraseña cambió. Vuelve a entrar.");
   }
 
   function cerrarSesion() {
     if (hayCambios && !window.confirm("Tienes cambios sin guardar. ¿Salir de todos modos?")) return;
     hayCambios = false;
     A.cerrarSesion();
+    modoBD = false;
+    claveBD = "";
+    guardarSesion(K_CLAVE_BD, "");
+    clearInterval(relojPedidos);
     mostrarAcceso();
     $("clave").focus();
   }
@@ -113,9 +169,14 @@
     $("acceso").hidden = true;
     $("panel").hidden = false;
     $("salir").hidden = false;
-    $("aviso-clave").hidden = !A.usaClaveInicial();
+    $("aviso-clave").hidden = modoBD || !A.usaClaveInicial();
+    $("aviso-modo").hidden = false;
+    $("aviso-modo").className = modoBD ? "adm-aviso adm-aviso-bd" : "adm-aviso";
+    $("aviso-modo").textContent = modoBD
+      ? "Conectado a la base de datos: lo que guardes aquí lo ven todos los clientes al momento."
+      : `Sin base de datos (${DP_API.motivo() || "modo local"}). Los cambios se guardan solo en este navegador.`;
     const aviso = $("aviso-config");
-    aviso.hidden = !A.errorConfig();
+    aviso.hidden = modoBD || !A.errorConfig();
     aviso.textContent = A.errorConfig() ? `Los cambios guardados en este navegador tenían un problema (${A.errorConfig()}) y se está usando data.js.` : "";
     dibujarTabs();
     irA(pestana);
@@ -137,6 +198,11 @@
     });
     $("contenido").setAttribute("aria-labelledby", `tab-${id}`);
     $("contenido").innerHTML = p.dibujar();
+    clearInterval(relojPedidos);
+    if (modoBD && id === "pedidos") {
+      cargarPedidosBD();
+      relojPedidos = setInterval(() => { if (!document.hidden) cargarPedidosBD(); }, 20000);
+    }
     $("barra-guardar").hidden = !p.conGuardar;
     document.body.classList.toggle("adm-con-barra", p.conGuardar);
     $("guardar-errores").hidden = true;
@@ -152,6 +218,7 @@
     $("descartar").disabled = !hayCambios;
     $("guardar-estado").textContent = hayCambios
       ? "Tienes cambios sin guardar."
+      : modoBD ? "Todo guardado en la base de datos."
       : A.personalizada() ? "Todo guardado en este navegador." : "No hay cambios por guardar.";
   }
 
@@ -168,11 +235,32 @@
     if (activos.length && !activos.some((t) => t.id === cfg.tamanoInicial)) cfg.tamanoInicial = activos[0].id;
   }
 
-  function guardar() {
+  async function guardar() {
     normalizar();
-    const r = A.guardarConfig(cfg);
     const lista = $("guardar-errores");
+    let r;
+    if (modoBD) {
+      const errores = A.validarConfig(cfg);
+      if (errores.length) r = { ok: false, errores };
+      else {
+        $("guardar").disabled = true;
+        $("guardar-estado").textContent = "Guardando en la base de datos…";
+        try {
+          const resp = await DP_API.adminCatalogo(claveBD, cfg);
+          Object.assign(D, resp.menu);           // la base de datos manda
+          cfg = A.configActual();
+          r = { ok: true };
+        } catch (err) {
+          if (err.estado === 401) return sesionVencida();
+          r = { ok: false, errores: err.datos.errores || [err.message] };
+          $("guardar").disabled = false;
+        }
+      }
+    } else {
+      r = A.guardarConfig(cfg);
+    }
     if (!r.ok) {
+      actualizarBarra();
       lista.innerHTML = r.errores.map((e) => `<li>${esc(e)}</li>`).join("");
       lista.hidden = false;
       anunciar("No se pudo guardar. Revisa los errores.");
@@ -181,7 +269,9 @@
     lista.hidden = true;
     hayCambios = false;
     irA(pestana);                      // vuelve a dibujar con los datos ya arreglados
-    $("guardar-estado").textContent = "Guardado. La web de pedidos de este navegador ya usa estos datos.";
+    $("guardar-estado").textContent = modoBD
+      ? "Guardado en la base de datos. Los clientes ya ven estos datos."
+      : "Guardado. La web de pedidos de este navegador ya usa estos datos.";
     $("guardar").disabled = true;
     $("descartar").disabled = true;
     anunciar("Cambios guardados.");
@@ -406,7 +496,103 @@
   const fechaLocal = (iso) => new Date(iso).toLocaleString("es-PE", { timeZone: D.negocio.zonaHoraria, dateStyle: "short", timeStyle: "short" });
   const diaLocal = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: D.negocio.zonaHoraria });
 
+  /* ---------- Pedidos desde la base de datos ---------- */
+  const ESTADOS = [
+    ["recibido", "Recibido"], ["preparando", "Preparando"], ["en_camino", "En camino / listo"],
+    ["entregado", "Entregado"], ["cancelado", "Cancelado"],
+  ];
+  let pedidosBD = null;             // última respuesta de /api/admin/pedidos
+  let errorPedidosBD = "";
+  let relojPedidos = null;
+
+  async function cargarPedidosBD() {
+    try {
+      pedidosBD = await DP_API.adminPedidos(claveBD, { limite: 200 });
+      errorPedidosBD = "";
+    } catch (err) {
+      if (err.estado === 401) return sesionVencida();
+      errorPedidosBD = err.message;
+    }
+    if (pestana === "pedidos" && !$("panel").hidden) {
+      const abiertos = [...document.querySelectorAll(".adm-pedido details[open]")].map((d) => d.dataset.codigo);
+      $("contenido").innerHTML = dibujarPedidos();
+      abiertos.forEach((c) => { const d = document.querySelector(`details[data-codigo="${c}"]`); if (d) d.open = true; });
+    }
+  }
+
+  const dineroSoles = (v) => dinero(Math.round(Number(v || 0) * 100));
+
+  function dibujarPedidosBD() {
+    if (!pedidosBD) return `${titulo("Pedidos")}<p class="adm-vacio">${errorPedidosBD ? esc(`No se pudieron cargar los pedidos: ${errorPedidosBD}`) : "Cargando pedidos…"}</p>`;
+    const lista = pedidosBD.pedidos;
+    const filas = lista.map((p) => {
+      const pizzas = p.items.map((it) => `
+        <li><strong>${it.cantidad} × Pizza ${esc(it.tamano)}</strong> (${it.tajadas} tajadas) · ${dineroSoles(it.subtotal)}
+          <ul>${it.grupos.map((g) => `<li>${esc(g.donde)}: ${esc(g.que)}</li>`).join("")}</ul></li>`).join("");
+      const extras = p.extras.map((x) => `<li>${x.cantidad} × ${esc(x.nombre)} · ${dineroSoles(x.subtotal)}</li>`).join("");
+      const terminado = p.estado === "entregado" || p.estado === "cancelado";
+      return `
+      <article class="adm-pedido ${terminado ? "adm-atendido" : ""}">
+        <header>
+          <div>
+            <h3>${esc(p.cliente.nombre)} <span class="adm-numero">#${esc(p.codigo)}</span></h3>
+            <p>${esc(fechaLocal(p.creadoEn))} · ${p.entrega.tipo === "delivery" ? "Delivery" : "Recojo en local"} · ${esc(p.pago.nombre)} · <a href="tel:${esc(String(p.cliente.telefono).replace(/[^\d+]/g, ""))}">${esc(p.cliente.telefono)}</a></p>
+          </div>
+          <strong class="adm-total">${dineroSoles(p.total)}</strong>
+        </header>
+        <details data-codigo="${esc(p.codigo)}">
+          <summary>Ver el detalle del pedido</summary>
+          <div class="adm-detalle">
+            ${p.entrega.tipo === "delivery" ? `<p><strong>Dirección:</strong> ${esc(p.entrega.direccion)}${p.entrega.referencia ? ` (${esc(p.entrega.referencia)})` : ""}</p>` : ""}
+            <ul class="adm-items">${pizzas}${extras}</ul>
+            ${p.costoDelivery ? `<p>Delivery: ${dineroSoles(p.costoDelivery)}</p>` : ""}
+            ${p.pago.pagaCon ? `<p>Paga con ${dineroSoles(p.pago.pagaCon)} (vuelto ${dineroSoles(p.pago.pagaCon - p.total)})</p>` : ""}
+            ${p.notas ? `<p><strong>Notas:</strong> ${esc(p.notas)}</p>` : ""}
+          </div>
+        </details>
+        <div class="adm-pie-fila">
+          <label class="adm-estado-sel"><span>Estado</span>
+            <select data-estado-pedido="${esc(p.codigo)}">${ESTADOS.map(([v, n]) => `<option value="${v}" ${v === p.estado ? "selected" : ""}>${n}</option>`).join("")}</select>
+          </label>
+          <div class="adm-acciones">
+            ${p.mensaje ? `<button type="button" class="adm-mini" data-copiar-bd="${esc(p.codigo)}">Copiar mensaje</button>` : ""}
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+    return `
+      ${titulo("Pedidos", `Pedidos guardados en la base de datos, de todos los clientes. Para la cocina, abre <a href="cocina.html" target="_blank" rel="noopener">la pantalla de cocina</a>.`)}
+      <div class="adm-resumen">
+        <p><strong>${pedidosBD.hoy.cantidad}</strong> pedido${pedidosBD.hoy.cantidad === 1 ? "" : "s"} hoy</p>
+        <p><strong>${dineroSoles(pedidosBD.hoy.total)}</strong> vendidos hoy</p>
+        <p><strong>${lista.filter((p) => ["recibido", "preparando", "en_camino"].includes(p.estado)).length}</strong> en curso</p>
+      </div>
+      ${errorPedidosBD ? `<p class="adm-error">No se pudo actualizar: ${esc(errorPedidosBD)}</p>` : ""}
+      <div class="adm-lista">${filas || '<p class="adm-vacio">Todavía no hay pedidos.</p>'}</div>
+      <div class="adm-fondo-lista"><button type="button" class="boton boton-borde" data-recargar-pedidos>Actualizar</button></div>`;
+  }
+
+  async function cambiarEstado(select) {
+    const codigo = select.dataset.estadoPedido;
+    select.disabled = true;
+    try {
+      const { pedido } = await DP_API.adminEstado(claveBD, codigo, select.value);
+      const i = pedidosBD.pedidos.findIndex((p) => p.codigo === codigo);
+      if (i >= 0) pedidosBD.pedidos[i] = pedido;
+      anunciar(`Pedido ${codigo}: ${select.selectedOptions[0].textContent}.`);
+      select.closest(".adm-pedido").classList.toggle("adm-atendido", ["entregado", "cancelado"].includes(pedido.estado));
+    } catch (err) {
+      if (err.estado === 401) return sesionVencida();
+      anunciar(`No se pudo cambiar el estado: ${err.message}`);
+      const p = pedidosBD.pedidos.find((x) => x.codigo === codigo);
+      if (p) select.value = p.estado;
+    } finally {
+      select.disabled = false;
+    }
+  }
+
   function dibujarPedidos() {
+    if (modoBD) return dibujarPedidosBD();
     const lista = A.pedidos();
     const hoy = lista.filter((p) => diaLocal(p.fecha) === diaLocal(Date.now()));
     const totalHoy = hoy.reduce((s, p) => s + (p.total || 0), 0);
@@ -471,7 +657,11 @@
   function dibujarSeguridad() {
     return `
       ${titulo("Seguridad y copia de seguridad")}
-
+      ${modoBD ? `
+      <section class="adm-grupo" aria-labelledby="s-clave-bd">
+        <h3 id="s-clave-bd">Contraseña del panel y de la cocina</h3>
+        <p class="adm-texto">Con base de datos, la contraseña es la variable <code>ADMIN_PASSWORD</code> del servidor. Para cambiarla: en Vercel ve a <em>Settings → Environment Variables</em>, edita <code>ADMIN_PASSWORD</code> y vuelve a publicar (<em>Deployments → Redeploy</em>). En tu PC, cámbiala en el archivo <code>.env</code> y reinicia el servidor.</p>
+      </section>` : `
       <section class="adm-grupo" aria-labelledby="s-clave">
         <h3 id="s-clave">Cambiar la contraseña</h3>
         <form id="form-clave" novalidate>
@@ -484,11 +674,13 @@
           <button class="boton boton-verde" type="submit">Cambiar contraseña</button>
         </form>
         <p class="adm-texto">Esta contraseña es una barrera sencilla: sirve para que un cliente curioso no entre al panel, pero no es seguridad fuerte. No guardes aquí nada que no quieras que se pueda ver.</p>
-      </section>
+      </section>`}
 
       <section class="adm-grupo" aria-labelledby="s-copia">
-        <h3 id="s-copia">Hacer que los cambios lleguen a todos los clientes</h3>
-        <p class="adm-texto">Lo que guardas en este panel se ve solo en este navegador. Para que lo vean todos tus clientes: copia este código, reemplaza todo el contenido de <code>data.js</code> en GitHub y confirma el cambio (Vercel publica solo).</p>
+        <h3 id="s-copia">${modoBD ? "Copia de respaldo para data.js" : "Hacer que los cambios lleguen a todos los clientes"}</h3>
+        <p class="adm-texto">${modoBD
+          ? "Tus cambios ya están en la base de datos. Si quieres que data.js (el respaldo que se usa cuando la base no responde) tenga los mismos datos, copia este código y reemplaza el contenido de <code>data.js</code> en GitHub."
+          : "Lo que guardas en este panel se ve solo en este navegador. Para que lo vean todos tus clientes: copia este código, reemplaza todo el contenido de <code>data.js</code> en GitHub y confirma el cambio (Vercel publica solo)."}</p>
         <textarea class="adm-codigo" id="codigo" readonly rows="8" aria-label="Código para data.js">${esc(codigoDataJs())}</textarea>
         <button type="button" class="boton boton-verde" data-copiar-codigo>Copiar código para data.js</button>
       </section>
@@ -503,8 +695,10 @@
 
       <section class="adm-grupo" aria-labelledby="s-reset">
         <h3 id="s-reset">Volver a los valores de data.js</h3>
-        <p class="adm-texto">Borra los cambios guardados en este navegador y vuelve a lo que dice <code>data.js</code>. No toca el historial de pedidos.</p>
-        <button type="button" class="boton boton-borde adm-peligro" data-restaurar>Borrar mis cambios</button>
+        <p class="adm-texto">${modoBD
+          ? "Carga los valores de <code>data.js</code> como cambios sin guardar. Si luego pulsas «Guardar cambios», reemplazan lo que hay en la base de datos. No toca los pedidos."
+          : "Borra los cambios guardados en este navegador y vuelve a lo que dice <code>data.js</code>. No toca el historial de pedidos."}</p>
+        <button type="button" class="boton boton-borde adm-peligro" data-restaurar>${modoBD ? "Cargar los valores de data.js" : "Borrar mis cambios"}</button>
       </section>`;
   }
 
@@ -579,6 +773,7 @@
       marcarCambios();
       return;
     }
+    if (el.dataset.estadoPedido !== undefined) { if (e.type === "change") cambiarEstado(el); return; }
     if (el.dataset.atendido !== undefined) { A.marcarAtendido(el.dataset.atendido, el.checked); el.closest(".adm-pedido").classList.toggle("adm-atendido", el.checked); return; }
     if (!el.dataset.ruta) return;
     const tipo = el.dataset.tipo;
@@ -610,6 +805,17 @@
     if (b.hasAttribute("data-vaciar-pedidos")) { if (confirmar(b)) { A.vaciarPedidos(); irA("pedidos"); anunciar("Historial vaciado."); } return; }
     if (b.hasAttribute("data-copiar-codigo")) { copiarConAviso(b, $("codigo").value, "Copiar código para data.js"); return; }
     if (b.hasAttribute("data-importar")) { importar(); return; }
+    if (b.dataset.copiarBd) { const p = pedidosBD && pedidosBD.pedidos.find((x) => x.codigo === b.dataset.copiarBd); if (p) copiarConAviso(b, p.mensaje, "Copiar mensaje"); return; }
+    if (b.hasAttribute("data-recargar-pedidos")) { cargarPedidosBD(); anunciar("Actualizando pedidos."); return; }
+    if (b.hasAttribute("data-restaurar") && modoBD) {
+      if (!confirmar(b)) return;
+      const base = A.porDefecto();
+      ["negocio", "horarios", "delivery", "tamanos", "tamanoInicial", "ingredientes", "saboresClasicos", "extras", "pagos"].forEach((k) => { cfg[k] = base[k]; });
+      marcarCambios();
+      irA("seguridad");
+      anunciar("Valores de data.js cargados. Falta guardar los cambios.");
+      return;
+    }
     if (b.hasAttribute("data-restaurar")) {
       if (!confirmar(b)) return;
       A.restaurar();
@@ -622,5 +828,11 @@
   window.addEventListener("beforeunload", (e) => { if (hayCambios) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("storage", () => { if (!$("panel").hidden && pestana === "pedidos") irA("pedidos"); });
 
-  if (A.sesionActiva()) abrirPanel(); else mostrarAcceso();
-})();
+  if (conBD && leerSesion(K_CLAVE_BD)) {
+    modoBD = true;
+    claveBD = leerSesion(K_CLAVE_BD);
+    abrirPanel();
+  } else if (!conBD && A.sesionActiva()) abrirPanel();
+  else mostrarAcceso();
+  if (conBD) $("acceso-texto").textContent = "Escribe la contraseña del negocio (ADMIN_PASSWORD).";
+});

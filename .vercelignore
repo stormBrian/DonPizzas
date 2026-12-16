@@ -1,0 +1,4 @@
+dev/
+schema.sql
+.env
+.env.local

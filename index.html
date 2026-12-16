@@ -206,11 +206,23 @@
       <h2 id="entrega-titulo">Recojo y delivery</h2>
       <p id="entrega-info"></p>
     </section>
+    <section aria-labelledby="rastreo-titulo">
+      <h2 id="rastreo-titulo">¿Ya pediste?</h2>
+      <form class="rastreo" id="form-rastreo" novalidate>
+        <label for="codigo-rastreo">Código de tu pedido</label>
+        <div class="rastreo-fila">
+          <input id="codigo-rastreo" type="text" placeholder="DP-1001" autocomplete="off" autocapitalize="characters">
+          <button class="boton" type="submit">Ver estado</button>
+        </div>
+      </form>
+    </section>
   </div>
 </footer>
 
 <script src="data.js"></script>
 <script src="almacen.js"></script>
+<script src="api.js"></script>
 <script src="app.js"></script>
+<script src="seguimiento.js"></script>
 </body>
 </html>

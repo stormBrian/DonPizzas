@@ -9,10 +9,10 @@
    precio, un ingrediente o un horario, la página lo toma sola.
    Para ocultar algo sin borrarlo, pon  activo: false.
 
-   Desde el panel de administración (admin.html) también puedes
-   cambiar todo esto sin editar el código, pero esos cambios se
-   guardan solo en el navegador donde los hagas. Lo que escribas
-   aquí es lo que ven todos los clientes.
+   ETAPA 4: si la base de datos PostgreSQL está conectada, la web
+   usa los datos de la base (los que editas en admin.html) y este
+   archivo queda solo como RESPALDO por si la base no responde.
+   Sin base de datos, lo que escribas aquí es lo que ven todos.
    ============================================================ */
 
 const DON_PIZZAS = {

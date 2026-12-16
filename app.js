@@ -1,7 +1,8 @@
 /* ============================================================
    DON PIZZAS · Lógica
-   Lee todo de data.js (DON_PIZZAS). Aquí no hay precios, horarios
-   ni textos del negocio escritos a mano.
+   Lee todo de DON_PIZZAS: los datos de data.js o, si hay base de
+   datos, los que trae api.js desde /api/menu. Aquí no hay precios,
+   horarios ni textos del negocio escritos a mano.
 
    Secciones:
      1. Utilidades
@@ -14,7 +15,8 @@
      8. Formulario, pago y WhatsApp
      9. Eventos e inicio
    ============================================================ */
-(() => {
+// Espera a que api.js intente traer el menú de la base de datos.
+DP_API.listo.then(() => {
   "use strict";
 
   const D = DON_PIZZAS;
@@ -698,7 +700,7 @@
       igual.cantidad = Math.min(MAX_CANTIDAD, igual.cantidad + 1);
     } else {
       pedido.items.push({
-        uid: ++contadorItems, clave, nombre: tamano.nombre, tajadas: tamano.tajadas,
+        uid: ++contadorItems, clave, tamanoId: tamano.id, cubiertas, nombre: tamano.nombre, tajadas: tamano.tajadas,
         base: precio.base, extras: precio.extras, total: precio.total,
         grupos: agruparTajadas(cubiertas), cantidad: 1,
       });
@@ -841,7 +843,7 @@
     const L = [];
 
     L.push(`*Nuevo pedido - ${D.negocio.nombre}*`);
-    L.push(`N.º ${o.numero} (${fecha})`);
+    L.push(`${o.registrado ? "Pedido #" : "N.º "}${o.numero} (${fecha})`);
     L.push("");
     L.push(`*Cliente:* ${d.nombre}`);
     L.push(`*Teléfono:* ${d.telefono}`);
@@ -889,7 +891,10 @@
 
   const enlaceWhatsApp = (mensaje) => `https://wa.me/${D.negocio.whatsapp}?text=${encodeURIComponent(mensaje)}`;
 
-  function enviarPedido() {
+  let enviando = false;
+
+  async function enviarPedido() {
+    if (enviando) return;
     const datos = leerFormulario();
     const errores = validar(datos);
     mostrarErrores(errores);
@@ -907,16 +912,61 @@
 
     const monto = datos.pago.pideVuelto ? leerMonto() : {};
     const orden = {
-      numero: numeroDePedido(), datos,
+      numero: numeroDePedido(), datos, registrado: false,
       items: pedido.items.map((i) => ({ ...i })), extras: lineasExtras(),
       totales: calcularTotales(), monto: monto.centimos !== undefined ? monto.centimos : null,
     };
+
+    // Con base de datos: primero se registra el pedido para obtener su código (#DP-1001).
+    // La ventana se abre ya, antes de esperar al servidor, para que el navegador no la bloquee.
+    let ventana = null;
+    if (DP_API.modo() === "bd") {
+      ventana = window.open("", "_blank");
+      const boton = $("formulario").querySelector('button[type="submit"]');
+      const textoBoton = boton.textContent;
+      enviando = true;
+      boton.disabled = true;
+      boton.textContent = "Registrando tu pedido…";
+      try {
+        const r = await DP_API.crearPedido({
+          cliente: { nombre: datos.nombre, telefono: datos.telefono },
+          entrega: { tipo: datos.entrega, direccion: datos.direccion, referencia: datos.referencia },
+          pago: { id: datos.pago.id, pagaCon: orden.monto },
+          notas: datos.notas,
+          items: orden.items.map((i) => ({ tamanoId: i.tamanoId, cantidad: i.cantidad, tajadas: i.cubiertas })),
+          extras: Object.entries(pedido.extras).filter(([, c]) => c > 0).map(([id, cantidad]) => ({ id, cantidad })),
+          totalEsperado: orden.totales.total,
+          mensaje: construirMensaje({ ...orden, numero: "{CODIGO}", registrado: true }),
+        });
+        orden.numero = r.codigo;
+        orden.registrado = true;
+      } catch (e) {
+        if (!e.sinConexion) {
+          // El servidor rechazó el pedido (precios cambiados, dato inválido...): no se envía.
+          if (ventana) ventana.close();
+          aviso.hidden = false;
+          aviso.textContent = e.message;
+          aviso.focus();
+          return;
+        }
+        // Sin base de datos: el pedido sigue por WhatsApp como antes, sin seguimiento.
+      } finally {
+        enviando = false;
+        boton.disabled = false;
+        boton.textContent = textoBoton;
+      }
+    }
+
     orden.mensaje = construirMensaje(orden);
     orden.enlace = enlaceWhatsApp(orden.mensaje);
     pedido.enviado = orden;
     guardarEnHistorial(orden);
 
-    window.open(orden.enlace, "_blank", "noopener");
+    if (ventana) {
+      try { ventana.opener = null; ventana.location.href = orden.enlace; } catch { window.open(orden.enlace, "_blank", "noopener"); }
+    } else {
+      window.open(orden.enlace, "_blank", "noopener");
+    }
     mostrarEnviado(orden);
   }
 
@@ -938,6 +988,11 @@
       <div class="panel enviado-panel">
         <h3>Falta un paso: envía el mensaje en WhatsApp</h3>
         <p>Abrimos WhatsApp con tu pedido ya escrito. <strong>Toca «Enviar» en WhatsApp</strong> para que Don Pizzas lo reciba.${esYape ? " Recuerda mandar también la captura de tu pago." : ""}</p>
+        ${orden.registrado ? `
+        <div class="seguir-aviso">
+          <p>Tu pedido <strong>#${esc(orden.numero)}</strong> ya quedó registrado. Puedes ver cómo avanza en cocina.</p>
+          <a class="boton" href="?pedido=${encodeURIComponent(orden.numero)}" data-enviado="seguir">Seguir mi pedido</a>
+        </div>` : ""}
         <pre class="mensaje" tabindex="0" aria-label="Mensaje del pedido">${esc(orden.mensaje)}</pre>
         <div class="acciones">
           <a class="boton boton-verde" href="${esc(orden.enlace)}" target="_blank" rel="noopener">Abrir WhatsApp</a>
@@ -1101,6 +1156,12 @@
   });
 
   $("enviado").addEventListener("click", (e) => {
+    const seguir = e.target.closest('[data-enviado="seguir"]');
+    if (seguir && window.DP_SEGUIMIENTO) {
+      e.preventDefault();
+      DP_SEGUIMIENTO.abrir(pedido.enviado.numero);
+      return;
+    }
     const boton = e.target.closest("button[data-enviado]");
     if (!boton) return;
     if (boton.dataset.enviado === "copiar") copiarMensaje();
@@ -1122,4 +1183,4 @@
   actualizarLocal();
   setInterval(actualizarLocal, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { actualizarLocal(); dibujarPie(); } });
-})();
+});

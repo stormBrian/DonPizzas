@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#063a27">
+  <title>Cocina · Don Pizzas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%95%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin cocina">
+<div class="solo-lector" id="anuncio" role="status" aria-live="assertive"></div>
+
+<header class="adm-cab">
+  <div class="adm-cab-in">
+    <div>
+      <span class="adm-logo">Don Pizzas</span>
+      <span class="adm-sub">Cocina</span>
+    </div>
+    <nav class="adm-nav" aria-label="Accesos">
+      <span class="coc-conexion" id="conexion" hidden></span>
+      <button type="button" class="adm-salir" id="sonido" hidden aria-pressed="true">Sonido: sí</button>
+      <button type="button" class="adm-salir" id="salir" hidden>Cerrar sesión</button>
+    </nav>
+  </div>
+</header>
+
+<main class="adm-main coc-main">
+  <section class="adm-acceso" id="acceso" aria-labelledby="acceso-titulo">
+    <h1 id="acceso-titulo">Pantalla de cocina</h1>
+    <p>Escribe la contraseña del negocio (la misma del panel).</p>
+    <form id="form-acceso" novalidate>
+      <div class="adm-campo">
+        <label for="clave">Contraseña</label>
+        <input id="clave" type="password" autocomplete="current-password" aria-describedby="acceso-error">
+      </div>
+      <p class="adm-error" id="acceso-error" role="alert" hidden></p>
+      <button class="boton boton-verde" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <section id="tablero" hidden aria-label="Pedidos en curso">
+    <div class="coc-columnas">
+      <section class="coc-col" aria-labelledby="col-recibido">
+        <h2 id="col-recibido">Nuevos <span class="coc-cuenta" id="n-recibido">0</span></h2>
+        <div class="coc-lista" id="lista-recibido"></div>
+      </section>
+      <section class="coc-col" aria-labelledby="col-preparando">
+        <h2 id="col-preparando">En el horno <span class="coc-cuenta" id="n-preparando">0</span></h2>
+        <div class="coc-lista" id="lista-preparando"></div>
+      </section>
+      <section class="coc-col" aria-labelledby="col-en_camino">
+        <h2 id="col-en_camino">En camino / listos <span class="coc-cuenta" id="n-en_camino">0</span></h2>
+        <div class="coc-lista" id="lista-en_camino"></div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="api.js"></script>
+<script src="cocina.js"></script>
+</body>
+</html>

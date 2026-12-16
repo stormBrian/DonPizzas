@@ -1,0 +1,16 @@
+{
+  "name": "don-pizzas",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Web de pedidos de Don Pizzas con PostgreSQL y funciones serverless de Vercel.",
+  "scripts": {
+    "dev": "vercel dev",
+    "local": "node --env-file=.env dev/servidor-local.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
